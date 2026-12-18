@@ -1,0 +1,23 @@
+{
+	"required": true,
+	"package": "dev.epik.mixin",
+	"compatibilityLevel": "JAVA_21",
+	"client": [
+		"ClientRenderMixin",
+		"AnchorInputMixin",
+		"MaceMovementMixin",
+		"MaceInputMixin",
+		"RotationHandMixin",
+		"RotationBodyMixin",
+		"AnchorConnectionMixin",
+		"AutoCrystalAttackMixin",
+		"ContainerHoverAccessor",
+		"ModuleKeybindMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	},
+	"overwrites": {
+		"requireAnnotations": true
+	}
+}

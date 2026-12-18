@@ -1,0 +1,34 @@
+{
+	"schemaVersion": 1,
+	"id": "lucid",
+	"version": "${version}",
+	"name": "SmoothLogin",
+	"description": "Async login mod that removes the lag caused when players log in.",
+	"authors": [
+		"EasterGhost2"
+	],
+	"contact": {
+		"homepage": "https://fabricmc.net/",
+		"sources": "https://github.com/FabricMC/fabric-example-mod"
+	},
+	"license": "CC0-1.0",
+	"icon": "assets/lucid/icon.png",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"dev.epik.Lucid"
+		],
+		"client": [
+			"dev.epik.client.LucidClient"
+		]
+	},
+	"mixins": [
+		"lucid.mixins.json"
+	],
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~1.21.11",
+		"java": ">=21",
+		"fabric-api": "*"
+	}
+}
