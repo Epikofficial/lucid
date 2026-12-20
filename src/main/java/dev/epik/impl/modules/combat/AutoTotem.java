@@ -6,6 +6,8 @@ import dev.epik.mixin.ContainerHoverAccessor;
 import dev.epik.setting.BooleanSetting;
 import dev.epik.setting.DragSetting;
 import dev.epik.setting.ModeSetting;
+import dev.epik.setting.NumberSetting;
+import dev.epik.setting.Setting;
 import java.util.ArrayList;
 import java.util.concurrent.ThreadLocalRandom;
 import net.minecraft.client.Minecraft;
@@ -19,12 +21,15 @@ public final class AutoTotem extends Module {
         "Totem + Open/Close Inventory", "Totem + Open/Close Inventory", "Totem Only", "Legit"));
     private final BooleanSetting closeInventory = addSetting(new BooleanSetting("Close After Equip", true));
     private final BooleanSetting randomSlot = addSetting(new BooleanSetting("Random Totem Slot", false));
+    private final BooleanSetting hotbarRefill = addSetting(new BooleanSetting("Hotbar Totem Refill", false));
+    private final NumberSetting totemSlot = addSetting(new NumberSetting("Totem Slot", 1, 1, 9, 1));
     private final DragSetting delay = addSetting(new DragSetting("Swap Delay", 75, 125, 0, 500));
     private final BooleanSetting extraTiming = addSetting(new BooleanSetting("Anti Totem Guard", true));
     private long nextSwap;
     private boolean openedInventory;
     private boolean closePending;
     private boolean swapScheduled;
+    private boolean refillPending;
     private boolean longerDelay;
     private int scheduledSlot = -1;
     private long nextLegitSwap;
@@ -34,9 +39,15 @@ public final class AutoTotem extends Module {
         super("auto_totem", "Auto Totem", "Automatically moves a totem into your offhand", Category.COMBAT);
     }
 
+    @Override
+    public boolean shouldShowSetting(Setting<?> setting) {
+        return setting != totemSlot || hotbarRefill.getValue();
+    }
+
     public void tick(Minecraft client) {
         if (!isEnabled() || client.player == null || client.level == null || client.gameMode == null) {
             resetSwap();
+            refillPending = false;
             return;
         }
 
@@ -62,7 +73,12 @@ public final class AutoTotem extends Module {
             return;
         }
 
-        if (client.player.getOffhandItem().is(Items.TOTEM_OF_UNDYING)) {
+        boolean offhandReady = client.player.getOffhandItem().is(Items.TOTEM_OF_UNDYING);
+        boolean refill = offhandReady && needsHotbarRefill(client);
+        if (!refill) {
+            refillPending = false;
+        }
+        if (offhandReady && !refill) {
             resetSwap();
             if (openedInventory) {
                 closePending = true;
@@ -72,13 +88,18 @@ public final class AutoTotem extends Module {
 
         ArrayList<Integer> slots = new ArrayList<>();
         for (int slot = 9; slot < 45; slot++) {
-            if (client.player.inventoryMenu.getSlot(slot).getItem().is(Items.TOTEM_OF_UNDYING)) {
+            if ((!refill || slot != 36 + hotbarIndex())
+                && client.player.inventoryMenu.getSlot(slot).getItem().is(Items.TOTEM_OF_UNDYING)) {
                 slots.add(slot);
             }
         }
 
         if (slots.isEmpty()) {
             resetSwap();
+            if (refill) {
+                refillPending = false;
+                closePending = openedInventory;
+            }
             return;
         }
 
@@ -109,24 +130,27 @@ public final class AutoTotem extends Module {
             return;
         }
 
-        client.gameMode.handleInventoryMouseClick(
-            client.player.inventoryMenu.containerId, slot, 40, ClickType.SWAP, client.player);
+        swapTotem(client, slot, refill);
         longerDelay = !longerDelay;
         resetSwap();
-        closePending = openedInventory;
+        closePending = openedInventory && !needsHotbarRefill(client);
     }
 
     public void frame(Minecraft client) {
         if (!isEnabled() || !inventoryMode.getValue().equals("Legit") || client.player == null
             || client.level == null || client.gameMode == null || !client.isWindowActive()
-            || !(client.screen instanceof InventoryScreen)
-            || client.player.getOffhandItem().is(Items.TOTEM_OF_UNDYING)) {
+            || !(client.screen instanceof InventoryScreen)) {
             resetLegitSwap();
             return;
         }
 
-        int slot = hoveredTotemSlot(client);
-        if (slot < 0) {
+        boolean offhandReady = client.player.getOffhandItem().is(Items.TOTEM_OF_UNDYING);
+        boolean refill = offhandReady && hotbarSlotNeedsTotem(client);
+        if (!refill) {
+            refillPending = false;
+        }
+        int slot = offhandReady && !refill ? -1 : hoveredTotemSlot(client);
+        if (slot < 0 || (refill && slot == 36 + hotbarIndex())) {
             resetLegitSwap();
             return;
         }
@@ -140,10 +164,27 @@ public final class AutoTotem extends Module {
             return;
         }
 
-        client.gameMode.handleInventoryMouseClick(
-            client.player.inventoryMenu.containerId, slot, 40, ClickType.SWAP, client.player
-        );
+        swapTotem(client, slot, refill);
         resetLegitSwap();
+    }
+
+    private int hotbarIndex() {
+        return totemSlot.getValue().intValue() - 1;
+    }
+
+    private boolean needsHotbarRefill(Minecraft client) {
+        return refillPending && hotbarSlotNeedsTotem(client);
+    }
+
+    private boolean hotbarSlotNeedsTotem(Minecraft client) {
+        return hotbarRefill.getValue()
+            && !client.player.getInventory().getItem(hotbarIndex()).is(Items.TOTEM_OF_UNDYING);
+    }
+
+    private void swapTotem(Minecraft client, int source, boolean refill) {
+        client.gameMode.handleInventoryMouseClick(client.player.inventoryMenu.containerId, source,
+            refill ? hotbarIndex() : 40, ClickType.SWAP, client.player);
+        refillPending = !refill && hotbarRefill.getValue();
     }
 
     private int hoveredTotemSlot(Minecraft client) {
@@ -198,5 +239,6 @@ public final class AutoTotem extends Module {
         longerDelay = ThreadLocalRandom.current().nextBoolean();
         closePending = false;
         openedInventory = false;
+        refillPending = false;
     }
 }

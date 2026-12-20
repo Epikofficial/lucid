@@ -265,6 +265,10 @@ public final class AutoCrystal extends Module {
                         dispatchingAction = false;
                     }
                     mc.player.swing(InteractionHand.MAIN_HAND);
+                    Pending pending = pendingOnBase(blockHit.getBlockPos());
+                    if (pending != null) {
+                        pending.replacementSent = true;
+                    }
                     commitAction();
                     inputActionSeen = true;
                 }
@@ -361,10 +365,17 @@ public final class AutoCrystal extends Module {
         float yaw = mc.player.getYRot();
         float pitch = mc.player.getXRot();
         Vec3 direction = Vec3.directionFromRotation(pitch, yaw);
-        if (cached instanceof EntityHitResult hit && hit.getEntity() instanceof EndCrystal crystal
-            && (crystal.isRemoved() || mc.level.getEntity(crystal.getId()) != crystal)) {
-            cached = mc.level.clip(new ClipContext(eye, eye.add(direction.scale(VANILLA_PLACE_REACH)),
+        if (cached instanceof EntityHitResult hit && hit.getEntity() instanceof EndCrystal crystal) {
+            boolean live = !crystal.isRemoved() && mc.level.getEntity(crystal.getId()) == crystal;
+            if (live && !canReplace(crystal)) {
+                return hit;
+            }
+            BlockHitResult behind = mc.level.clip(new ClipContext(eye, eye.add(direction.scale(VANILLA_PLACE_REACH)),
                 ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, mc.player));
+            if (live && !behind.getBlockPos().equals(crystal.blockPosition().below())) {
+                return hit;
+            }
+            cached = behind;
         }
         if (!(cached instanceof BlockHitResult block) || block.getType() != HitResult.Type.BLOCK) {
             return cached;
@@ -377,7 +388,7 @@ public final class AutoCrystal extends Module {
         EntityHitResult closest = null;
         double best = Double.MAX_VALUE;
         for (Entity entity : mc.level.getEntities((Entity) null, new AABB(base.above()), entity -> true)) {
-            if (!(entity instanceof EndCrystal crystal) || !isLiveAttackTarget(crystal)) {
+            if (!(entity instanceof EndCrystal crystal) || canReplace(crystal) || !isLiveAttackTarget(crystal)) {
                 continue;
             }
             AABB box = crystal.getBoundingBox();
@@ -428,7 +439,24 @@ public final class AutoCrystal extends Module {
         if (mc.level == null) {
             return true;
         }
-        return !mc.level.getEntities((Entity) null, new AABB(pos), entity -> true).isEmpty();
+        Pending pending = pendingOnBase(pos.below());
+        return !mc.level.getEntities((Entity) null, new AABB(pos),
+            entity -> pending == null || entity != pending.entity).isEmpty();
+    }
+
+    private boolean canReplace(EndCrystal crystal) {
+        Pending pending = crystalPendingPending.get(crystal.getId());
+        return pending != null && pending.entity == crystal && !pending.replacementSent;
+    }
+
+    private Pending pendingOnBase(BlockPos base) {
+        for (Pending pending : crystalPendingPending.values()) {
+            if (pending.entity instanceof EndCrystal crystal && canReplace(crystal)
+                && crystal.blockPosition().below().equals(base)) {
+                return pending;
+            }
+        }
+        return null;
     }
 
     private int findItemInHotbar(net.minecraft.world.item.Item item) {
@@ -466,7 +494,16 @@ public final class AutoCrystal extends Module {
             p -> p != mc.player && !p.isAlive() && mc.player.distanceTo(p) < 10);
     }
 
-    private record Pending(Object entity, int tick) {}
+    private static final class Pending {
+        final Object entity;
+        final int tick;
+        boolean replacementSent;
+
+        Pending(Object entity, int tick) {
+            this.entity = entity;
+            this.tick = tick;
+        }
+    }
     private final Map<Integer, Pending> crystalPendingPending = new HashMap<>();
     private Object crystalPendingWorld;
 
@@ -475,7 +512,8 @@ public final class AutoCrystal extends Module {
             crystalPendingClear();
             crystalPendingWorld = liveWorld;
         }
-        crystalPendingPending.entrySet().removeIf(e -> lookup.apply(e.getKey()) != e.getValue().entity);
+        crystalPendingPending.entrySet().removeIf(e -> lookup.apply(e.getKey()) != e.getValue().entity
+            || crystalTimingObservedTick - e.getValue().tick >= 10);
     }
 
     boolean crystalPendingCanAttack(int id, Object entity, int tick) {
@@ -497,7 +535,10 @@ public final class AutoCrystal extends Module {
             return false;
         }
 
-        crystalPendingPending.put(id, new Pending(entity, tick));
+        Pending previous = crystalPendingPending.get(id);
+        if (previous == null || previous.entity != entity) {
+            crystalPendingPending.put(id, new Pending(entity, tick));
+        }
         return true;
     }
 

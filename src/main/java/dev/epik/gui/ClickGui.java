@@ -124,7 +124,7 @@ public final class ClickGui {
         int font = renderer.loadFontResource("gui", "/assets/lucid/fonts/inter-semibold.ttf");
 
         for (String name : List.of(
-            "swords", "footprints", "user", "eye", "globe", "hammer", "train-front", "monitor", "boxes", "search", "x"
+            "swords", "footprints", "user", "eye", "globe", "hammer", "minecart", "monitor", "boxes", "search", "x"
         )) {
             int handle = renderer.createImageMipmapped("/assets/lucid/icons/" + name + ".png");
             if (handle <= 0) {
@@ -227,7 +227,7 @@ public final class ClickGui {
             case RENDER -> "eye";
             case WORLD -> "globe";
             case MACE -> "hammer";
-            case CART -> "train-front";
+            case CART -> "minecart";
             case HUD -> "monitor";
             default -> "boxes";
         };
