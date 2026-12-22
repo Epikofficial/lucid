@@ -11,7 +11,6 @@ import java.io.IOException;
 import dev.epik.setting.*;
 import java.util.ArrayList;
 import java.util.List;
-import java.awt.Color;
 import org.lwjgl.glfw.GLFW;
 import org.lwjgl.nanovg.NVGColor;
 import org.lwjgl.nanovg.NVGPaint;
@@ -31,6 +30,7 @@ public final class ClickGui {
     private final java.util.Map<String, Integer> icons = new java.util.HashMap<>();
     private final java.util.Map<Object, Motion> motions = new java.util.IdentityHashMap<>();
     private final java.util.Set<Module> expanded = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+    private final ColorPicker colorPicker = new ColorPicker();
     private Module binding;
     private Setting<?> openDropdown;
     private long previous = System.nanoTime();
@@ -146,33 +146,39 @@ public final class ClickGui {
         if (font < 0 || logo <= 0) {
             throw new IOException("Could not load GUI fonts");
         }
+
+        colorPicker.load(renderer, "gui");
+    }
+
+    public void dispose() {
+        colorPicker.dispose();
     }
 
     public void render(NvgRenderer renderer, float screenWidth, float screenHeight, int backdrop) {
-        width = Math.min(896, screenWidth - 72);
+        long now = System.nanoTime();
+        float elapsed = Math.min(0.1f, (now - previous) * 1e-9f);
+        previous = now;
+        colorPicker.update(elapsed);
+        float pickerSpace = (ColorPicker.WIDTH + 10) * colorPicker.progress();
+        width = Math.min(896, screenWidth - 72 - pickerSpace);
         height = Math.min(584, screenHeight - 72);
 
         if (width <= 0 || height <= 0) {
             return;
         }
 
-        long now = System.nanoTime();
-        float elapsed = Math.min(0.1f, (now - previous) * 1e-9f);
-        previous = now;
         blend = 1 - (float) Math.exp(-18 * elapsed);
         visibility = Math.clamp(visibility + elapsed * (closing ? -8 : 5), 0, 1);
         reveal = approach(reveal, 1);
         float opacity = 1 - (float) Math.pow(1 - visibility, 3);
         renderer.globalAlpha(opacity);
 
-        left = (screenWidth - width) / 2;
+        left = (screenWidth - width - pickerSpace) / 2;
         top = (screenHeight - height) / 2 + 16 * (1 - opacity);
         sidebar = Math.min(210, width * 0.26f);
 
         shadow(renderer);
-        renderer.imagePatternRounded(backdrop, 0, 0, screenWidth, screenHeight, left, top, width, height, 21, 1);
-        renderer.gradientRect(left, top, width, height, 21, 0xDE111111, 0xE3080808);
-        renderer.roundedBorder(left, top, width, height, 21, 1, 0xFF292929);
+        renderer.glassPanel(backdrop, screenWidth, screenHeight, left, top, width, height, 21);
         renderer.save();
         renderer.scissor(left, top, width, height);
         renderer.rect(left + sidebar, top, 1.5f, height, 0xFF2D2D2D);
@@ -218,6 +224,8 @@ public final class ClickGui {
         renderer.globalAlpha(opacity * reveal);
         renderCards(renderer);
         renderer.restore();
+        renderer.globalAlpha(opacity);
+        colorPicker.render(renderer, "gui", left + width, top + 32, backdrop, screenWidth, screenHeight);
     }
 
     private float categoryY(int index) {
@@ -487,7 +495,8 @@ public final class ClickGui {
         Setting<?> setting = row.setting;
         float x = row.x + 13;
         float w = row.width - 26;
-        boolean active = editing == setting || dragging != null && dragging.setting == setting;
+        boolean active = editing == setting || dragging != null && dragging.setting == setting
+            || setting instanceof ColorSetting color && colorPicker.isEditing(color);
         if (setting instanceof BooleanSetting flag) {
             active = flag.getValue();
         }
@@ -515,7 +524,7 @@ public final class ClickGui {
             r.roundedBorder(x, y + 26, w, 30, 6, 1,
                 (int) (190 * focus + 60 * motion.hover) << 24 | 0xB19AFB);
             if (setting instanceof ColorSetting color) {
-                value = String.format("%08X", color.getRGB());
+                value = color.getHex();
                 r.circle(x + w - 12, y + 41, 6, color.getRGB());
             } else if (setting instanceof KeybindSetting key) {
                 int code = key.getValue();
@@ -606,6 +615,10 @@ public final class ClickGui {
     }
 
     public boolean click(double x, double y, int button) {
+        if (colorPicker.click(x, y, button)) {
+            return true;
+        }
+
         if (binding != null) {
             if (button >= 0 && button <= GLFW.GLFW_MOUSE_BUTTON_LAST) {
                 modules.setBinding(binding, -button - 2);
@@ -737,6 +750,10 @@ public final class ClickGui {
                 }
 
                 drag(x);
+            } else if (setting instanceof ColorSetting color) {
+                openDropdown = null;
+                colorPicker.open(color, row.x + row.width - 29,
+                    top + MODULE_LIST_TOP + row.y - scroll + 41);
             } else {
                 openDropdown = null;
                 editing = setting;
@@ -755,7 +772,13 @@ public final class ClickGui {
         return min + fraction * (max - min);
     }
 
-    public void drag(double x) {
+    public void drag(double x, double y) {
+        if (!colorPicker.drag(x, y)) {
+            drag(x);
+        }
+    }
+
+    private void drag(double x) {
         if (dragging == null) {
             return;
         }
@@ -780,6 +803,7 @@ public final class ClickGui {
     }
 
     public void release() {
+        colorPicker.release();
         dragging = null;
         choosingRangeHandle = false;
     }
@@ -789,14 +813,17 @@ public final class ClickGui {
     }
 
     public boolean type(int codepoint) {
+        if (colorPicker.type(codepoint)) {
+            return true;
+        }
+
         if (searching) {
             query += Character.toString(codepoint);
             scroll = targetScroll = 0;
             return true;
         }
 
-        if (editing instanceof TextSetting || editing instanceof ColorSetting
-            && draft.length() < 8 && Character.digit(codepoint, 16) >= 0) {
+        if (editing instanceof TextSetting) {
             draft += Character.toString(codepoint);
             return true;
         }
@@ -805,6 +832,10 @@ public final class ClickGui {
     }
 
     public boolean key(int code) {
+        if (colorPicker.key(code)) {
+            return true;
+        }
+
         if (binding != null) {
             if (code == GLFW.GLFW_KEY_ESCAPE || code == GLFW.GLFW_KEY_DELETE) {
                 modules.setBinding(binding, 0);
@@ -843,12 +874,6 @@ public final class ClickGui {
         } else if (code == GLFW.GLFW_KEY_ENTER) {
             if (editing instanceof TextSetting text) {
                 text.setValue(draft);
-            } else if (editing instanceof ColorSetting color) {
-                if (draft.length() != 6 && draft.length() != 8) {
-                    return true;
-                }
-
-                color.setValue(new Color(Integer.parseUnsignedInt(draft, 16), draft.length() == 8));
             }
 
             editing = null;

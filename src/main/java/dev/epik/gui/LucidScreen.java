@@ -51,7 +51,8 @@ public final class LucidScreen extends Screen {
 
             try {
                 gui.loadFonts(renderer);
-            } catch (IOException failure) {
+            } catch (IOException | RuntimeException failure) {
+                gui.dispose();
                 renderer.close();
                 renderer = null;
                 throw new IllegalStateException("Could not load GUI fonts", failure);
@@ -94,7 +95,7 @@ public final class LucidScreen extends Screen {
             return false;
         }
 
-        gui.drag(toLayoutX(event.x()));
+        gui.drag(toLayoutX(event.x()), toLayoutY(event.y()));
         return true;
     }
 
@@ -135,6 +136,7 @@ public final class LucidScreen extends Screen {
 
     @Override
     public void removed() {
+        gui.dispose();
         if (renderer != null) {
             renderer.close();
             renderer = null;

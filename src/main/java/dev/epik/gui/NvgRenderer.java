@@ -307,13 +307,37 @@ public final class NvgRenderer implements AutoCloseable {
         }
     }
 
+    public void glassPanel(int backdrop, float screenWidth, float screenHeight,
+                           float x, float y, float width, float height, float radius) {
+        if (backdrop != 0) {
+            imagePatternRounded(backdrop, 0, 0, screenWidth, screenHeight, x, y, width, height, radius, 1);
+        }
+
+        gradientRect(x, y, width, height, radius, 0xDE111111, 0xE3080808);
+        roundedBorder(x, y, width, height, radius, 1, 0xFF292929);
+    }
+
+    public static int blendColors(int first, int second, double amount) {
+        double blend = Math.clamp(amount, 0, 1);
+        int alpha = blendChannel(first >>> 24, second >>> 24, blend);
+        int red = blendChannel(first >> 16 & 255, second >> 16 & 255, blend);
+        int green = blendChannel(first >> 8 & 255, second >> 8 & 255, blend);
+        int blue = blendChannel(first & 255, second & 255, blend);
+        return alpha << 24 | red << 16 | green << 8 | blue;
+    }
+
+    private static int blendChannel(int first, int second, double amount) {
+        return (int) Math.round(first + (second - first) * amount);
+    }
+
     public int createLogoGradient() {
         try (var stack = org.lwjgl.system.MemoryStack.stackPush()) {
             return createImageRaw(1, 64, stack.calloc(256), 0);
         }
     }
 
-    public void flowingLetterL(int gradient, float x, float y, float width, float height, double phase) {
+    public void flowingLetterL(int gradient, float x, float y, float width, float height, double phase,
+                               int primary, int secondary) {
         requireFrame();
         float stem = width * 0.34f;
         float foot = height * 0.26f;
@@ -322,10 +346,11 @@ public final class NvgRenderer implements AutoCloseable {
             for (int index = 0; index < 64; index++) {
                 double position = (index + 0.5) / 64 * 0.60 - phase;
                 double blend = (1 - Math.cos(position * Math.PI * 2)) / 2;
-                ramp.put((byte) 0);
-                ramp.put((byte) Math.round(85 + 146 * blend));
-                ramp.put((byte) Math.round(255 - 57 * blend));
-                ramp.put((byte) 255);
+                int color = blendColors(primary, secondary, blend);
+                ramp.put((byte) (color >> 16));
+                ramp.put((byte) (color >> 8));
+                ramp.put((byte) color);
+                ramp.put((byte) (color >>> 24));
             }
             ramp.flip();
             NanoVG.nvgUpdateImage(context, gradient, ramp);
