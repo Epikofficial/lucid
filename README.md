@@ -10,7 +10,7 @@ A cross-platform client written in Java.
 ![Linux](https://img.shields.io/badge/Linux-FCC624?style=flat-square)
 ![License](https://img.shields.io/badge/License-Proprietary-red?style=flat-square)
 
-[Download](../../releases/latest) · [License](LICENSE)
+[Download](../../releases/latest) · [License](LICENSE) · {Discord}(https://discord.gg/K4x8QDyY3y)
 
 </div>
 
