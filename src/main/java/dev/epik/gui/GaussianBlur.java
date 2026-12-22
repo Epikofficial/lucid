@@ -1,3 +1,7 @@
+// slop
+
+// All Rights Reserved © Epik 2026
+
 package dev.epik.gui;
 
 import static org.lwjgl.opengl.GL33C.*;
@@ -11,6 +15,10 @@ final class GaussianBlur implements AutoCloseable {
         + "void main(){vec4 sum=vec4(0.0);float total=0.0;"
         + "for(int i=-20;i<=20;i++){float d=float(i);float w=exp(-d*d/100.0);"
         + "sum+=texture(image,uv+direction*d)*w;total+=w;}color=vec4(sum.rgb/total,1.0);}";
+
+    static int textureSize(int sourceSize) {
+        return Math.ceilDiv(sourceSize, 2);
+    }
 
     private final int[] textures = new int[2];
     private final int[] framebuffers = new int[2];
@@ -28,18 +36,22 @@ final class GaussianBlur implements AutoCloseable {
         try (NanoGlState ignored = new NanoGlState()) {
             glActiveTexture(GL_TEXTURE0);
             ensureProgram();
-            resize(width, height);
+            int blurWidth = textureSize(width);
+            int blurHeight = textureSize(height);
+            resize(blurWidth, blurHeight);
             glActiveTexture(GL_TEXTURE0);
             glBindSampler(0, sampler);
             glDisable(GL_BLEND);
             glDisable(GL_DEPTH_TEST);
             glEnable(GL_SCISSOR_TEST);
-            glScissor(0, height - regionHeight, regionWidth, regionHeight);
+            int blurRegionWidth = textureSize(regionWidth);
+            int blurRegionHeight = textureSize(regionHeight);
+            glScissor(0, blurHeight - blurRegionHeight, blurRegionWidth, blurRegionHeight);
             glDisable(GL_STENCIL_TEST);
             glDisable(GL_CULL_FACE);
             glDisable(GL_FRAMEBUFFER_SRGB);
             glColorMask(true, true, true, true);
-            glViewport(0, 0, width, height);
+            glViewport(0, 0, blurWidth, blurHeight);
             glUseProgram(program);
             glUniform1i(glGetUniformLocation(program, "image"), 0);
             glBindVertexArray(vertexArray);

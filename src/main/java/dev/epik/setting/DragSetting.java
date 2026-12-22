@@ -5,14 +5,20 @@ import java.util.Random;
 public class DragSetting extends Setting<Double> {
     private final double rangeMin;
     private final double rangeMax;
+    private final double increment;
     private double first;
     private double second;
     private final Random random = new Random();
 
     public DragSetting(String name, double first, double second, double rangeMin, double rangeMax) {
+        this(name, first, second, rangeMin, rangeMax, 0);
+    }
+
+    public DragSetting(String name, double first, double second, double rangeMin, double rangeMax, double increment) {
         super(name, (first + second) / 2.0);
         this.rangeMin = rangeMin;
         this.rangeMax = rangeMax;
+        this.increment = increment;
         this.first = clamp(Math.min(first, second));
         this.second = clamp(Math.max(first, second));
     }
@@ -57,6 +63,12 @@ public class DragSetting extends Setting<Double> {
     }
 
     private double clamp(double value) {
-        return Math.max(rangeMin, Math.min(rangeMax, value));
+        double clamped = Math.max(rangeMin, Math.min(rangeMax, value));
+        if (increment <= 0) {
+            return clamped;
+        }
+
+        double rounded = Math.round(clamped / increment) * increment;
+        return Math.max(rangeMin, Math.min(rangeMax, rounded));
     }
 }

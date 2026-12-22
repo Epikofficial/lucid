@@ -1,6 +1,7 @@
 package dev.epik.mixin;
 
 import dev.epik.client.LucidClient;
+import dev.epik.impl.modules.combat.SafeAnchor;
 import net.minecraft.client.KeyboardHandler;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.input.KeyEvent;
@@ -19,6 +20,7 @@ public abstract class ModuleKeybindMixin {
             return;
         }
 
+        SafeAnchor.onTriggerInput(event.key(), action);
         if (action == GLFW.GLFW_RELEASE) {
             LucidClient.MODULE_MANAGER.onKeyRelease(event.key());
         } else if (action == GLFW.GLFW_PRESS && client.screen == null && client.isWindowActive()) {

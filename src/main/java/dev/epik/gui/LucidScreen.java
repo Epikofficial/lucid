@@ -1,3 +1,7 @@
+// sorta slop
+
+// All Rights Reserved © Epik 2026
+
 package dev.epik.gui;
 
 import dev.epik.impl.ModuleManager;
@@ -11,8 +15,9 @@ import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.network.chat.Component;
 
 public final class LucidScreen extends Screen {
-    private static final float REFERENCE_HEIGHT = 720;
-    private static final float GUI_SCALE = 0.7f;
+    private static final float REFERENCE_WIDTH = 1920;
+    private static final float REFERENCE_HEIGHT = 1080;
+    private static final float REFERENCE_PIXEL_RATIO = 1.05f;
     private float layoutWidth;
     private float layoutHeight;
     private final ClickGui gui;
@@ -33,8 +38,9 @@ public final class LucidScreen extends Screen {
             return;
         }
 
-        int framebufferWidth = minecraft.getWindow().getWidth();
-        int framebufferHeight = minecraft.getWindow().getHeight();
+        var window = minecraft.getWindow();
+        int framebufferWidth = window.getWidth();
+        int framebufferHeight = window.getHeight();
 
         if (framebufferWidth <= 0 || framebufferHeight <= 0) {
             return;
@@ -52,7 +58,8 @@ public final class LucidScreen extends Screen {
             }
         }
 
-        float ratio = Math.min(framebufferHeight / REFERENCE_HEIGHT, framebufferWidth / 660f) * GUI_SCALE;
+        float ratio = Math.min(framebufferWidth / REFERENCE_WIDTH, framebufferHeight / REFERENCE_HEIGHT)
+            * REFERENCE_PIXEL_RATIO;
         layoutWidth = framebufferWidth / ratio;
         layoutHeight = framebufferHeight / ratio;
         int backdrop = minecraft.getMainRenderTarget().getColorTexture() instanceof GlTexture texture
@@ -62,8 +69,10 @@ public final class LucidScreen extends Screen {
         renderer.beginFrame(layoutWidth, layoutHeight, ratio);
 
         try {
-            gui.pointer(minecraft.mouseHandler.getScaledXPos(minecraft.getWindow()) * layoutWidth / width,
-                minecraft.mouseHandler.getScaledYPos(minecraft.getWindow()) * layoutHeight / height);
+            gui.pointer(
+                toLayoutX(minecraft.mouseHandler.getScaledXPos(window)),
+                toLayoutY(minecraft.mouseHandler.getScaledYPos(window))
+            );
             gui.render(renderer, layoutWidth, layoutHeight, backdrop);
         } finally {
             renderer.endFrame();
@@ -72,13 +81,29 @@ public final class LucidScreen extends Screen {
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-        return gui.click(event.x() * layoutWidth / width, event.y() * layoutHeight / height, event.button());
+        if (layoutWidth <= 0 || layoutHeight <= 0) {
+            return false;
+        }
+
+        return gui.click(toLayoutX(event.x()), toLayoutY(event.y()), event.button());
     }
 
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
-        gui.drag(event.x() * layoutWidth / width);
+        if (layoutWidth <= 0) {
+            return false;
+        }
+
+        gui.drag(toLayoutX(event.x()));
         return true;
+    }
+
+    private double toLayoutX(double scaledX) {
+        return scaledX * layoutWidth / minecraft.getWindow().getGuiScaledWidth();
+    }
+
+    private double toLayoutY(double scaledY) {
+        return scaledY * layoutHeight / minecraft.getWindow().getGuiScaledHeight();
     }
 
     @Override

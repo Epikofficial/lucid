@@ -1,5 +1,6 @@
 package dev.epik.mixin;
 
+import dev.epik.impl.modules.combat.SafeAnchor;
 import dev.epik.impl.modules.mace.AutoMace;
 import dev.epik.util.RotationUtil;
 import dev.epik.util.rotation.RotationManager;
@@ -20,7 +21,10 @@ public abstract class MaceMovementMixin {
 
     @Inject(method = "sendPosition", at = @At("HEAD"))
     private void lucidPrepareMaceRotation(CallbackInfo info) {
-        AutoMace.onMovementPacket();
+        if (!SafeAnchor.anyAnchorOwnsInput()) {
+            AutoMace.onMovementPacket();
+        }
+
         RotationUtil.applyToPlayer();
     }
 

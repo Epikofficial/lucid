@@ -2,6 +2,7 @@ package dev.epik.impl.modules.combat;
 
 import dev.epik.impl.Category;
 import dev.epik.impl.Module;
+import dev.epik.util.input.NativeMouse;
 import dev.epik.setting.BooleanSetting;
 import dev.epik.setting.DragSetting;
 import dev.epik.setting.NumberSetting;
@@ -26,6 +27,7 @@ import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.BlockHitResult;
+
 
 public final class AnchorMacro extends Module {
     private static AnchorMacro instance;
@@ -283,6 +285,7 @@ public final class AnchorMacro extends Module {
         }
 
         client.player.swing(InteractionHand.MAIN_HAND);
+        NativeMouse.mirrorUseClick(client, this);
         return true;
     }
 

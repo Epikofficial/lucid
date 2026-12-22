@@ -2,6 +2,7 @@ package dev.epik.impl.modules.combat;
 
 import dev.epik.impl.Category;
 import dev.epik.impl.Module;
+import dev.epik.util.input.NativeMouse;
 import dev.epik.setting.BooleanSetting;
 import dev.epik.setting.DragSetting;
 import java.util.Comparator;
@@ -34,6 +35,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+
 
 public final class AutoCrystal extends Module {
     private static final net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
@@ -265,6 +267,7 @@ public final class AutoCrystal extends Module {
                         dispatchingAction = false;
                     }
                     mc.player.swing(InteractionHand.MAIN_HAND);
+                    NativeMouse.mirrorUseClickWhileHeld(mc, this);
                     Pending pending = pendingOnBase(blockHit.getBlockPos());
                     if (pending != null) {
                         pending.replacementSent = true;
@@ -301,6 +304,7 @@ public final class AutoCrystal extends Module {
                         dispatchingAction = false;
                     }
                     mc.player.swing(InteractionHand.MAIN_HAND);
+                    NativeMouse.mirrorAttackWhileHeld(mc, this);
 
                     commitAction();
                     inputActionSeen = true;

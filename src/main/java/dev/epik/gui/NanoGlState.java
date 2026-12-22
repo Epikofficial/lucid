@@ -1,3 +1,7 @@
+// slop
+
+// All Rights Reserved © Epik 2026
+
 package dev.epik.gui;
 
 import static org.lwjgl.opengl.GL33C.*;

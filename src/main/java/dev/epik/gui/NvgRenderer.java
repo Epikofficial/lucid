@@ -1,3 +1,8 @@
+// warning a lot is slop
+
+// All Rights Reserved © Epik 2026
+
+
 package dev.epik.gui;
 
 import java.io.IOException;
@@ -302,6 +307,42 @@ public final class NvgRenderer implements AutoCloseable {
         }
     }
 
+    public int createLogoGradient() {
+        try (var stack = org.lwjgl.system.MemoryStack.stackPush()) {
+            return createImageRaw(1, 64, stack.calloc(256), 0);
+        }
+    }
+
+    public void flowingLetterL(int gradient, float x, float y, float width, float height, double phase) {
+        requireFrame();
+        float stem = width * 0.34f;
+        float foot = height * 0.26f;
+        try (var stack = org.lwjgl.system.MemoryStack.stackPush()) {
+            ByteBuffer ramp = stack.malloc(256);
+            for (int index = 0; index < 64; index++) {
+                double position = (index + 0.5) / 64 * 0.60 - phase;
+                double blend = (1 - Math.cos(position * Math.PI * 2)) / 2;
+                ramp.put((byte) 0);
+                ramp.put((byte) Math.round(85 + 146 * blend));
+                ramp.put((byte) Math.round(255 - 57 * blend));
+                ramp.put((byte) 255);
+            }
+            ramp.flip();
+            NanoVG.nvgUpdateImage(context, gradient, ramp);
+            NanoVG.nvgImagePattern(context, x, y, width, height, 0, gradient, 1, hudPaint);
+            NanoVG.nvgBeginPath(context);
+            NanoVG.nvgMoveTo(context, x, y);
+            NanoVG.nvgLineTo(context, x + stem, y);
+            NanoVG.nvgLineTo(context, x + stem, y + height - foot);
+            NanoVG.nvgLineTo(context, x + width, y + height - foot);
+            NanoVG.nvgLineTo(context, x + width, y + height);
+            NanoVG.nvgLineTo(context, x, y + height);
+            NanoVG.nvgClosePath(context);
+            NanoVG.nvgFillPaint(context, hudPaint);
+            NanoVG.nvgFill(context);
+        }
+    }
+
     public void text(String font, float size, float x, float y, int color, String text) {
         requireFrame();
         try (NVGColor fill = color(color)) {
@@ -492,7 +533,8 @@ public final class NvgRenderer implements AutoCloseable {
         if (backdrop == 0) {
             try (NanoGlState ignored = new NanoGlState()) {
                 backdrop = NanoVGGL3.nvglCreateImageFromHandle(
-                    context, texture, width, height, NanoVGGL3.NVG_IMAGE_NODELETE | NanoVG.NVG_IMAGE_FLIPY);
+                    context, texture, GaussianBlur.textureSize(width), GaussianBlur.textureSize(height),
+                    NanoVGGL3.NVG_IMAGE_NODELETE | NanoVG.NVG_IMAGE_FLIPY);
             }
             if (backdrop <= 0) {
                 throw new IllegalStateException("Unable to create backdrop image");

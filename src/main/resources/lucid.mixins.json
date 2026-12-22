@@ -4,6 +4,8 @@
 	"compatibilityLevel": "JAVA_21",
 	"client": [
 		"ClientRenderMixin",
+		"WatermarkTimeMixin",
+		"ChatHudEditorMixin",
 		"AnchorInputMixin",
 		"MaceMovementMixin",
 		"MaceInputMixin",
@@ -11,8 +13,16 @@
 		"RotationBodyMixin",
 		"AnchorConnectionMixin",
 		"AutoCrystalAttackMixin",
+		"CrystalAuraNetworkMixin",
+		"ClientLevelPredictionMixin",
+		"LegitAnchorPlacementMixin",
+		"CrystalEntityInvoker",
 		"ContainerHoverAccessor",
-		"ModuleKeybindMixin"
+		"ModuleKeybindMixin",
+		"NativeMouseMixin",
+		"MousePressNotificationMixin",
+		"MousePressInvoker",
+		"MouseOverlayMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

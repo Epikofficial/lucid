@@ -2,8 +2,11 @@ package dev.epik.impl.modules.cart;
 
 import dev.epik.impl.Category;
 import dev.epik.impl.Module;
+import dev.epik.util.input.NativeMouse;
+import dev.epik.impl.modules.combat.AnchorAura;
 import dev.epik.impl.modules.combat.AnchorMacro;
 import dev.epik.impl.modules.combat.AutoCrystal;
+import dev.epik.impl.modules.combat.CrystalAura;
 import dev.epik.impl.modules.mace.AutoMace;
 import dev.epik.setting.ModeSetting;
 import dev.epik.util.RotationUtil;
@@ -44,6 +47,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+
 
 public final class AutoCart extends Module {
     private static final Minecraft mc = Minecraft.getInstance();
@@ -116,6 +120,7 @@ public final class AutoCart extends Module {
 
     @Override
     protected void onDisable() {
+        NativeMouse.cancelHold(this);
         if (sequencePlayer == mc.player && sequenceWorld == mc.level && mc.player != null) {
             boolean cancelDraw = (phase == Phase.DRAW || phase == Phase.RELEASE || phase == Phase.RELOAD
                 || phase == Phase.FINISH_RELOAD) && mc.player.isUsingItem();
@@ -212,6 +217,7 @@ public final class AutoCart extends Module {
     }
 
     private void retryBowDraw() {
+        NativeMouse.cancelHold(this);
         mc.player.stopUsingItem();
         queueDrawReset(bowSlot);
         ownedSlot = cancelledDrawSlot;
@@ -512,7 +518,8 @@ public final class AutoCart extends Module {
         if (mc.player.isUsingItem() || cancelledDrawRestoreSlot >= 0) {
             return false;
         }
-        if (AnchorMacro.hasInputAction() || AutoCrystal.hasInputAction() || AutoMace.isCommittedToTarget()) {
+        if (AnchorAura.ownsInput() || CrystalAura.ownsInput() || AnchorMacro.hasInputAction()
+            || AutoCrystal.hasInputAction() || AutoMace.isCommittedToTarget()) {
             return false;
         }
         requiresTarget = !trigger.getValue().equals("Keybind") || !placement.getValue().equals("Crosshair");
@@ -788,7 +795,9 @@ public final class AutoCart extends Module {
                 useItem();
                 drawStarted = usingBow();
                 bowCommitted |= drawStarted;
-                if (!drawStarted) {
+                if (drawStarted) {
+                    NativeMouse.mirrorUseHold(mc, this);
+                } else {
                     finish();
                 }
                 return;
@@ -796,19 +805,23 @@ public final class AutoCart extends Module {
             if (action == Phase.RELOAD) {
                 useItem();
                 drawStarted = mc.player.isUsingItem();
-                if (!drawStarted) {
+                if (drawStarted) {
+                    NativeMouse.mirrorUseHold(mc, this);
+                } else {
                     finish();
                 }
                 return;
             }
             if (action == Phase.FINISH_RELOAD) {
                 mc.gameMode.releaseUsingItem(mc.player);
+                NativeMouse.cancelHold(this);
                 lastActionTick = mc.player.tickCount;
                 finish();
                 return;
             }
             if (action == Phase.RELEASE) {
                 mc.gameMode.releaseUsingItem(mc.player);
+                NativeMouse.cancelHold(this);
                 lastActionTick = mc.player.tickCount;
                 shotTick = mc.player.tickCount;
                 phase = Phase.RAIL;
@@ -817,6 +830,7 @@ public final class AutoCart extends Module {
             }
             if (action == Phase.SHOOT) {
                 useItem();
+                NativeMouse.mirrorUseClick(mc, this);
                 shotTick = mc.player.tickCount;
                 phase = Phase.WAIT;
                 return;
@@ -831,6 +845,7 @@ public final class AutoCart extends Module {
                 return;
             }
             mc.player.swing(InteractionHand.MAIN_HAND);
+            NativeMouse.mirrorUseClick(mc, this);
             if (action == Phase.CART) {
                 cartPlacedTick = mc.player.tickCount;
                 phase = crossbow() ? Phase.SHOOT : Phase.CONFIRM_CART;

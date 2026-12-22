@@ -4,8 +4,11 @@ import dev.epik.setting.Setting;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.regex.Pattern;
 
 public abstract class Module {
+    private static final Pattern ID_PATTERN = Pattern.compile("[a-z0-9]+(?:_[a-z0-9]+)*");
+
     private final String id;
     private final String name;
     private final String description;
@@ -17,10 +20,9 @@ public abstract class Module {
     protected Module(String id, String name, String description, Category category) {
         this.id = requireText(id, "id");
 
-        if (!id.matches("[a-z0-9]+(?:_[a-z0-9]+)*")) {
+        if (!ID_PATTERN.matcher(id).matches()) {
             throw new IllegalArgumentException("Invalid module id: " + id);
         }
-
         this.name = requireText(name, "name");
         this.description = Objects.requireNonNull(description, "description");
         this.category = Objects.requireNonNull(category, "category");
@@ -28,7 +30,6 @@ public abstract class Module {
 
     private static String requireText(String value, String field) {
         Objects.requireNonNull(value, field);
-
         if (value.isBlank()) {
             throw new IllegalArgumentException(field + " cannot be blank");
         }
@@ -76,7 +77,7 @@ public abstract class Module {
     }
 
     protected final <T extends Setting<?>> T addSetting(T setting) {
-        settings.add(Objects.requireNonNull(setting));
+        settings.add(Objects.requireNonNull(setting, "setting"));
         return setting;
     }
 

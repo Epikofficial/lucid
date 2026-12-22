@@ -7,16 +7,9 @@ public enum Category {
     RENDER("Render"),
     WORLD("World"),
     HUD("HUD"),
-    DONUT("Donut"),
-    CRYSTAL("Crystal"),
     CART("Cart"),
     MACE("Mace"),
-    BLATANT("Blatant"),
-    MISC("Misc"),
-    VISUALS("Visuals"),
-    SECURITY("Security"),
-    DONUT_SMP("Donut SMP"),
-    THEMES("Themes");
+    MISC("Misc");
 
     private final String displayName;
 

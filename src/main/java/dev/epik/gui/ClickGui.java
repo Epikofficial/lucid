@@ -1,3 +1,5 @@
+// All Rights Reserved © Epik 2026
+
 package dev.epik.gui;
 
 import dev.epik.impl.Category;
@@ -20,6 +22,10 @@ public final class ClickGui {
     };
     private static final int ACCENT = 0xFFB19AFB;
     private static final float HEADER_HEIGHT = 34;
+    private static final float SEARCH_TOP = 17;
+    private static final float SEARCH_HEIGHT = 28;
+    private static final float MODULE_LIST_TOP = 72;
+    private static final float MODULE_LIST_BOTTOM_MARGIN = 14;
     private final java.util.Map<String, Integer> icons = new java.util.HashMap<>();
     private final java.util.Map<Object, Motion> motions = new java.util.IdentityHashMap<>();
     private final java.util.Set<Module> expanded = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
@@ -56,7 +62,6 @@ public final class ClickGui {
         Motion motion = motions.computeIfAbsent(key, ignored -> new Motion());
         motion.hover = approach(motion.hover, hovered ? 1 : 0);
         motion.active = approach(motion.active, active ? 1 : 0);
-        motion.pulse = approach(motion.pulse, 0);
         return motion;
     }
 
@@ -150,7 +155,7 @@ public final class ClickGui {
         }
 
         long now = System.nanoTime();
-        float elapsed = Math.min(0.05f, (now - previous) * 1e-9f);
+        float elapsed = Math.min(0.1f, (now - previous) * 1e-9f);
         previous = now;
         blend = 1 - (float) Math.exp(-18 * elapsed);
         visibility = Math.clamp(visibility + elapsed * (closing ? -8 : 5), 0, 1);
@@ -171,24 +176,26 @@ public final class ClickGui {
         renderer.rect(left + sidebar, top, 1.5f, height, 0xFF2D2D2D);
         renderer.image(logo, left + (sidebar - 118) / 2, top + 8, 118, 48, 1);
         float titleX = left + sidebar + 18;
+        float searchTop = top + SEARCH_TOP;
+        float headerCenterY = searchTop + SEARCH_HEIGHT / 2;
         renderer.save();
         renderer.globalAlpha(opacity * reveal);
-        renderer.tintedImage(icons.get(symbol(selected)), titleX, top + 22, 18, 18, ACCENT, 1);
-        renderer.textMiddle("gui", 18, titleX + 26 + 6 * (1 - reveal), top + 31,
-            0xFFF5F5FA, selected.getDisplayName());
+        renderer.tintedImage(icons.get(symbol(selected)), titleX, headerCenterY - 9, 18, 18, ACCENT, 1);
+        renderer.textVisualMiddle("gui", 18, titleX + 26 + 6 * (1 - reveal), headerCenterY,
+            0xFFF5F5FA, selected.getDisplayName(), "Combat");
         renderer.restore();
 
         float searchX = left + width - 211;
-        Motion search = animate(this, over(searchX, top + 17, 192, 28), searching);
-        renderer.roundedRect(searchX, top + 17, 192, 28, 10, 0xCC232327);
-        renderer.roundedBorder(searchX, top + 17, 192, 28, 10, 1, 0xFF303036);
-        renderer.roundedBorder(searchX, top + 17, 192, 28, 10, 1,
+        Motion search = animate(this, over(searchX, searchTop, 192, SEARCH_HEIGHT), searching);
+        renderer.roundedRect(searchX, searchTop, 192, SEARCH_HEIGHT, 10, 0xCC232327);
+        renderer.roundedBorder(searchX, searchTop, 192, SEARCH_HEIGHT, 10, 1, 0xFF303036);
+        renderer.roundedBorder(searchX, searchTop, 192, SEARCH_HEIGHT, 10, 1,
             (int) (220 * search.active + 35 * search.hover) << 24 | 0xB19AFB);
-        icon(renderer, "search", searchX + 11, top + 31, 0xFFBCBCC1);
+        icon(renderer, "search", searchX + 11, headerCenterY, 0xFFBCBCC1);
         String hint = searching ? query + "|" : query.isEmpty() ? "Search modules" : query;
-        label(renderer, hint, searchX + 33 + search.active * 2, top + 31, 126, false);
+        label(renderer, hint, searchX + 33 + search.active * 2, headerCenterY, 126, false);
         if (!query.isEmpty()) {
-            icon(renderer, "x", searchX + 167, top + 31, ACCENT);
+            icon(renderer, "x", searchX + 167, headerCenterY, ACCENT);
         }
 
         renderer.text("gui", 12, left + 17, top + 85, 0xFF98989F, "Main");
@@ -262,7 +269,7 @@ public final class ClickGui {
         int columns = area >= 540 ? 2 : 1;
         float cardWidth = (area - (columns - 1) * 10) / columns;
         float[] bottoms = new float[columns];
-        float viewport = height - 90;
+        float viewport = height - MODULE_LIST_TOP - MODULE_LIST_BOTTOM_MARGIN;
         int visibleIndex = 0;
         rows.clear();
 
@@ -325,11 +332,11 @@ public final class ClickGui {
         if (rows.isEmpty()) {
             String message = query.isEmpty() ? "No modules in " + selected.getDisplayName() : "No matching modules";
             float x = start + (area - r.textWidth("gui", 14, message)) / 2;
-            r.textMiddle("gui", 14, x, top + 76 + viewport / 2, 0xFF888990, message);
+            r.textMiddle("gui", 14, x, top + MODULE_LIST_TOP + viewport / 2, 0xFF888990, message);
             return;
         }
 
-        float viewportTop = top + 76;
+        float viewportTop = top + MODULE_LIST_TOP;
         float viewportBottom = viewportTop + viewport;
         r.scissor(start - 1, viewportTop, area + 2, viewport);
         for (int i = 0; i < rows.size(); i++) {
@@ -337,9 +344,20 @@ public final class ClickGui {
             float y = viewportTop + row.y - scroll;
             if (row.setting == null) {
                 float h = row.visibleBottom - row.y;
+                Motion motion = animate(row.module,
+                    mouseY >= viewportTop && mouseY < viewportBottom && over(row.x, y, cardWidth, h),
+                    row.module.isEnabled());
+                motion.pulse = approach(motion.pulse, binding == row.module ? 1 : 0);
+                if (y + h <= viewportTop || y >= viewportBottom) {
+                    continue;
+                }
+
                 r.roundedRect(row.x, y, cardWidth, h, 11, 0x91171719);
-                Motion motion = animate(row.module, over(row.x, y, cardWidth, h), row.module.isEnabled());
                 r.roundedBorder(row.x, y, cardWidth, h, 11, 1, 0xFF2B2B30);
+                if (y + HEADER_HEIGHT <= viewportTop) {
+                    continue;
+                }
+
                 label(r, row.module.getName(), row.x + 13, y + HEADER_HEIGHT / 2,
                     cardWidth - 114, true);
                 bindBadge(r, row.module, row.x + cardWidth - 93, y + HEADER_HEIGHT / 2);
@@ -360,7 +378,7 @@ public final class ClickGui {
         r.resetScissor();
         if (limit > 0) {
             float thumb = viewport * viewport / content;
-            r.roundedRect(left + width - 7, top + 76 + scroll * viewport / content, 2, thumb, 1, 0xFF56565C);
+            r.roundedRect(left + width - 7, top + MODULE_LIST_TOP + scroll * viewport / content, 2, thumb, 1, 0xFF56565C);
         }
     }
 
@@ -408,11 +426,10 @@ public final class ClickGui {
 
     private void bindBadge(NvgRenderer r, Module module, float x, float centerY) {
         Motion motion = motions.get(module);
-        float listening = binding == module ? 1 : 0;
-        motion.pulse = approach(motion.pulse, listening);
         r.roundedRect(x, centerY - 8, 38, 16, 5, 0xFF25252A);
+        r.roundedBorder(x, centerY - 8, 38, 16, 5, 1, 0xFF3A3A40);
         r.roundedBorder(x, centerY - 8, 38, 16, 5, 1,
-            motion.pulse > 0 ? 0xFF8D79CB : 0xFF3A3A40);
+            (int) (255 * motion.pulse) << 24 | 0x8D79CB);
         String name = binding == module ? "..." : bindingName(module.getKeyBind());
         int end = name.length();
         while (end > 0 && r.textWidth("gui", 9, name.substring(0, end)) > 34) {
@@ -499,7 +516,12 @@ public final class ClickGui {
                 value = String.format("%08X", color.getRGB());
                 r.circle(x + w - 12, y + 41, 6, color.getRGB());
             } else if (setting instanceof KeybindSetting key) {
-                value = key.getValue() == 0 ? "Unbound" : "Key " + key.getValue();
+                int code = key.getValue();
+                if (code < -1) {
+                    value = "Mouse " + (-code - 1);
+                } else {
+                    value = code == 0 ? "Unbound" : "Key " + code;
+                }
             }
 
             List<String> options = choices(setting);
@@ -590,11 +612,11 @@ public final class ClickGui {
             return true;
         }
 
-        if (button == 1 && y >= top + 76 && y < top + height - 14) {
+        if (button == 1 && y >= top + MODULE_LIST_TOP && y < top + height - MODULE_LIST_BOTTOM_MARGIN) {
             for (Row row : rows) {
-                float rowY = top + 76 + row.y - scroll;
+                float rowY = top + MODULE_LIST_TOP + row.y - scroll;
                 if (row.setting != null || x < row.x || x >= row.x + row.width
-                    || y < rowY || y >= rowY + HEADER_HEIGHT || y < top + 76) {
+                    || y < rowY || y >= rowY + HEADER_HEIGHT || y < top + MODULE_LIST_TOP) {
                     continue;
                 }
 
@@ -628,7 +650,7 @@ public final class ClickGui {
             return false;
         }
 
-        searching = x >= left + width - 211 && x <= left + width - 19 && y >= top + 17 && y <= top + 45;
+        searching = x >= left + width - 211 && x <= left + width - 19 && y >= top + SEARCH_TOP && y <= top + SEARCH_TOP + SEARCH_HEIGHT;
         if (searching) {
             if (x >= left + width - 47) {
                 query = "";
@@ -652,12 +674,12 @@ public final class ClickGui {
             }
         }
 
-        if (y < top + 76 || y >= top + height - 14) {
+        if (y < top + MODULE_LIST_TOP || y >= top + height - MODULE_LIST_BOTTOM_MARGIN) {
             return false;
         }
 
         for (Row row : rows) {
-            double offset = y - top - 76 + scroll - row.y;
+            double offset = y - top - MODULE_LIST_TOP + scroll - row.y;
             if (x < row.x || x >= row.x + row.width || offset < 0 || offset >= row.height()) {
                 continue;
             }

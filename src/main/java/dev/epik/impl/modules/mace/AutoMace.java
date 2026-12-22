@@ -2,6 +2,7 @@ package dev.epik.impl.modules.mace;
 
 import dev.epik.impl.Category;
 import dev.epik.impl.Module;
+import dev.epik.util.input.NativeMouse;
 import dev.epik.setting.BooleanSetting;
 import dev.epik.util.RotationUtil;
 import net.minecraft.client.Minecraft;
@@ -27,6 +28,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+
 
 public final class AutoMace extends Module {
     private static final Minecraft mc = Minecraft.getInstance();
@@ -364,6 +366,7 @@ public final class AutoMace extends Module {
                 mc.gameMode.attack(mc.player, target);
                 sent = 1;
                 mc.player.swing(InteractionHand.MAIN_HAND);
+                NativeMouse.mirrorAttack(mc, this);
             }
         } catch (RuntimeException failed) {
             if (sent == 0) {

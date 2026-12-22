@@ -3,6 +3,7 @@ package dev.epik.impl.modules.player;
 import dev.epik.impl.Category;
 import dev.epik.impl.Module;
 import dev.epik.setting.DragSetting;
+import dev.epik.util.input.NativeMouse;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.item.Items;
 
@@ -28,6 +29,7 @@ public final class FastExp extends Module {
     }
 
     public void used(Minecraft client) {
+        NativeMouse.mirrorUseClick(client, this);
         lastTick = client.player.tickCount;
         nextUse = System.nanoTime() + (long) (delay.getRandomValue() * 1_000_000);
     }

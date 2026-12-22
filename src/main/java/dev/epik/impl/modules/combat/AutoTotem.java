@@ -44,7 +44,46 @@ public final class AutoTotem extends Module {
         return setting != totemSlot || hotbarRefill.getValue();
     }
 
+    public boolean needsInput(Minecraft client) {
+        if (!isEnabled() || client.player == null || client.level == null || client.gameMode == null) {
+            return false;
+        }
+
+        boolean inventoryOpen = client.screen instanceof InventoryScreen;
+        if (client.screen != null && !inventoryOpen) {
+            return false;
+        }
+
+        String mode = inventoryMode.getValue();
+        if (mode.equals("Legit") || !inventoryOpen && mode.equals("Totem Only")) {
+            return false;
+        }
+
+        if (closePending) {
+            return true;
+        }
+
+        boolean offhandReady = client.player.getOffhandItem().is(Items.TOTEM_OF_UNDYING);
+        boolean refill = offhandReady && needsHotbarRefill(client);
+        if (offhandReady && !refill) {
+            return false;
+        }
+
+        for (int slot = 9; slot < 45; slot++) {
+            if ((!refill || slot != 36 + hotbarIndex())
+                && client.player.inventoryMenu.getSlot(slot).getItem().is(Items.TOTEM_OF_UNDYING)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public void tick(Minecraft client) {
+        if (AnchorAura.ownsInput()) {
+            return;
+        }
+
         if (!isEnabled() || client.player == null || client.level == null || client.gameMode == null) {
             resetSwap();
             refillPending = false;

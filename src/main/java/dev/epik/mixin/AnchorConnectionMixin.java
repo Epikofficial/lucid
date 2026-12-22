@@ -1,7 +1,9 @@
 package dev.epik.mixin;
 
+import dev.epik.impl.modules.combat.AnchorAura;
 import dev.epik.impl.modules.combat.AnchorMacro;
 import dev.epik.impl.modules.combat.AutoCrystal;
+import dev.epik.impl.modules.combat.CrystalAura;
 import dev.epik.impl.modules.cart.AutoCart;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.Packet;
@@ -17,5 +19,7 @@ public abstract class AnchorConnectionMixin {
         AnchorMacro.onOutgoingPacket(packet);
         AutoCrystal.onOutgoingPacket(packet);
         AutoCart.onOutgoingPacket(packet);
+        CrystalAura.observeOutgoing(packet);
+        AnchorAura.observeOutgoing(packet);
     }
 }
