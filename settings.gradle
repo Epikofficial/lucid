@@ -1,4 +1,3 @@
-// All Rights Reserved © Epik 2026
 pluginManagement {
 	repositories {
 		maven {
