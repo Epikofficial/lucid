@@ -1,3 +1,4 @@
+// All Rights Reserved © Epik 2026
 package dev.epik.impl.modules.render;
 
 import com.mojang.blaze3d.buffers.GpuBuffer;

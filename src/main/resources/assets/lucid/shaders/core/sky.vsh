@@ -1,4 +1,5 @@
 #version 330
+// All Rights Reserved © Epik 2026
 
 #moj_import <minecraft:projection.glsl>
 #moj_import <minecraft:dynamictransforms.glsl>

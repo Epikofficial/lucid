@@ -1,4 +1,5 @@
 #version 330
+// All Rights Reserved © Epik 2026
 
 float hash11(float p) {
     p = fract(p * 0.1031);

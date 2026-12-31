@@ -1,4 +1,5 @@
 #version 330
+// All Rights Reserved © Epik 2026
 
 #moj_import <lucid:noise.glsl>
 #moj_import <lucid:sky.glsl>

@@ -1,3 +1,4 @@
+// All Rights Reserved © Epik 2026
 package dev.epik.util.combat;
 
 import dev.epik.util.rotation.RotationRaycast;

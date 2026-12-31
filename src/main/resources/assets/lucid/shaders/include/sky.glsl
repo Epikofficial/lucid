@@ -1,4 +1,5 @@
 #version 330
+// All Rights Reserved © Epik 2026
 
 layout(std140) uniform LucidSky {
     vec4 ColorA;

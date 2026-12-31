@@ -1,3 +1,4 @@
+// All Rights Reserved © Epik 2026
 package dev.epik.gui.hud;
 
 import dev.epik.gui.NvgRenderer;

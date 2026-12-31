@@ -1,3 +1,4 @@
+// All Rights Reserved © Epik 2026
 package dev.epik.impl;
 
 import dev.epik.impl.modules.cart.AutoCart;

@@ -1,3 +1,4 @@
+// All Rights Reserved © Epik 2026
 package dev.epik.impl.modules.player;
 
 import dev.epik.impl.Category;

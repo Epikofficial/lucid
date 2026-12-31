@@ -1,3 +1,4 @@
+// All Rights Reserved © Epik 2026
 package dev.epik.impl.modules.misc;
 
 import dev.epik.impl.Category;

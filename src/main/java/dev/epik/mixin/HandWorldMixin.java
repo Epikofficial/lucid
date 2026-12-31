@@ -1,3 +1,4 @@
+// All Rights Reserved © Epik 2026
 package dev.epik.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;

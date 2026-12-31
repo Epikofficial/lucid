@@ -1,3 +1,4 @@
+// All Rights Reserved © Epik 2026
 package dev.epik.mixin;
 
 import net.minecraft.world.entity.Entity;
