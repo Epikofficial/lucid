@@ -16,7 +16,7 @@ A cross-platform client written in Java.
 
 ## About
 
-Lucid is a Java hybrid utility client for **mainly** Windows and Linux.
+Lucid is a 1.21.11 Java hybrid utility client for **mainly** Windows and Linux.
 Its source code is publicly visible, and compiled JAR files are
 freely available through [GitHub Releases](../../releases).
 
