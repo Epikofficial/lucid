@@ -127,7 +127,7 @@ public abstract class AnchorInputMixin {
 
     @Inject(method = "continueAttack", at = @At("HEAD"), cancellable = true)
     private void lucidSuppressMiningAfterLegitShield(boolean held, CallbackInfo info) {
-        if (held && SafeAnchor.legitActionThisTick(Minecraft.getInstance())) {
+        if (held && (SafeAnchor.legitActionThisTick(Minecraft.getInstance()) || AutoCrystal.hasInputAction())) {
             info.cancel();
         }
     }

@@ -24,6 +24,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.entity.monster.MagmaCube;
 import net.minecraft.world.entity.monster.Slime;
+import net.minecraft.world.entity.player.Input;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.BlockItem;
@@ -40,6 +41,7 @@ import net.minecraft.world.phys.Vec3;
 public final class AutoCrystal extends Module {
     private static final net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
     private static final double VANILLA_PLACE_REACH = 4.5;
+    private static final int FINISH_TICKS = 20;
     private static AutoCrystal INSTANCE;
     private volatile boolean inputActionSeen;
     private volatile int lastExternalActionTick = Integer.MIN_VALUE;
@@ -47,6 +49,9 @@ public final class AutoCrystal extends Module {
     private HitResult readyHit;
     private ClientLevel readyLevel;
     private LocalPlayer readyPlayer;
+    private BlockPos lastPlaced;
+    private int finishStart = -1;
+    private boolean finishActionSeen;
 
     private final DragSetting placeDelay = addSetting(new DragSetting("Delay", 0.0, 20.0, 0.0, 300.0));
     private final BooleanSetting mmcMode = addSetting(new BooleanSetting("MMC Mode", false));
@@ -55,6 +60,7 @@ public final class AutoCrystal extends Module {
     private final BooleanSetting switchSetting = addSetting(new BooleanSetting("Switch", false));
     private final BooleanSetting damageTick = addSetting(new BooleanSetting("Damage Tick", false));
     private final BooleanSetting pauseOnKill = addSetting(new BooleanSetting("Pause On Kill", false));
+    private final BooleanSetting alternate = addSetting(new BooleanSetting("Alternate", false));
 
     private int silentSwapRestoreSlot = -1;
     private int silentSwapDestinationSlot = -1;
@@ -80,6 +86,9 @@ public final class AutoCrystal extends Module {
     }
 
     public static boolean shouldSuppressItemUse() {
+        if (INSTANCE != null && INSTANCE.finishActionSeen) {
+            return true;
+        }
         if (!isActive()) {
             return false;
         }
@@ -97,12 +106,13 @@ public final class AutoCrystal extends Module {
 
     public static void onOutgoingPacket(Packet<?> packet) {
         AutoCrystal module = INSTANCE;
-        if (module == null || !module.isEnabled()) {
+        if (module == null) {
             return;
         }
         if (packet instanceof ServerboundMovePlayerPacket
             || packet instanceof ServerboundClientTickEndPacket) {
             module.inputActionSeen = false;
+            module.finishActionSeen = false;
         } else if (!module.dispatchingAction && (packet instanceof ServerboundInteractPacket || packet instanceof ServerboundUseItemOnPacket
             || packet instanceof ServerboundUseItemPacket
             || packet instanceof ServerboundPlayerActionPacket)) {
@@ -132,15 +142,16 @@ public final class AutoCrystal extends Module {
     }
 
     public static boolean hasInputAction() {
-        return INSTANCE != null && INSTANCE.isEnabled() && INSTANCE.inputActionSeen;
+        return INSTANCE != null && (INSTANCE.finishActionSeen || INSTANCE.isEnabled() && INSTANCE.inputActionSeen);
     }
 
     @Override
     protected void onEnable() {
-        crystalPendingClear();
-        crystalTimingClear();
-        inputActionSeen = false;
-        lastExternalActionTick = Integer.MIN_VALUE;
+        finishStart = -1;
+        if (lastPlaced == null) {
+            crystalPendingClear();
+            crystalTimingClear();
+        }
         if (mc.player != null && mc.level != null) {
             crystalTimingSynchronize(mc.level, mc.player, mc.player.tickCount);
         }
@@ -157,14 +168,18 @@ public final class AutoCrystal extends Module {
         readyHit = null;
         readyLevel = null;
         readyPlayer = null;
-        crystalPendingClear();
-        crystalTimingClear();
+        if (lastPlaced == null) {
+            crystalPendingClear();
+            crystalTimingClear();
+        }
     }
 
     private void frame() {
         readyHit = null;
         if (!isEnabled() || mc.player == null || mc.level == null || mc.gameMode == null) {
-            crystalPendingClear();
+            if (lastPlaced == null || mc.level == null) {
+                crystalPendingClear();
+            }
             return;
         }
         synchronizeContext();
@@ -214,6 +229,10 @@ public final class AutoCrystal extends Module {
     private void commit() {
         HitResult prepared = readyHit;
         readyHit = null;
+        if (finish()) {
+            return;
+        }
+
         if (silentSwapRestoreSlot >= 0 && (!isEnabled() || !hasCrystalInput())) {
             restoreSilentSwap();
             return;
@@ -233,50 +252,7 @@ public final class AutoCrystal extends Module {
             return;
         }
 
-        if (hitResult instanceof BlockHitResult blockHit && blockHit.getType() == HitResult.Type.BLOCK
-            && mc.player.getEyePosition().distanceToSqr(blockHit.getLocation())
-                <= VANILLA_PLACE_REACH * VANILLA_PLACE_REACH) {
-            if (mc.level.getBlockState(blockHit.getBlockPos()).is(Blocks.BEDROCK)
-                || mc.level.getBlockState(blockHit.getBlockPos()).is(Blocks.OBSIDIAN)) {
-                BlockPos blockPos = blockHit.getBlockPos().above();
-                if (mc.level.getBlockState(blockPos).isAir()
-                    && mc.level.getBlockState(blockPos.above()).isAir() && !isCollidesEntity(blockPos)
-                    && (isHoldingItem(Items.END_CRYSTAL) || silentSwap.getValue())) {
-                    if (silentSwapRestoreSlot != -1) {
-                        restoreSilentSwap();
-                        if (silentSwapRestoreSlot != -1) {
-                            return;
-                        }
-                    }
-
-                    if (!isHoldingItem(Items.END_CRYSTAL) && silentSwap.getValue()) {
-                        int crystalSlot = findItemInHotbar(Items.END_CRYSTAL);
-                        if (crystalSlot != -1) {
-                            mc.gameMode.handleInventoryMouseClick(mc.player.inventoryMenu.containerId,
-                                36 + crystalSlot, mc.player.getInventory().getSelectedSlot(), ClickType.SWAP,
-                                mc.player);
-                            silentSwapRestoreSlot = crystalSlot;
-                            silentSwapDestinationSlot = mc.player.getInventory().getSelectedSlot();
-                        }
-                    }
-
-                    dispatchingAction = true;
-                    try {
-                        mc.gameMode.useItemOn(mc.player, InteractionHand.MAIN_HAND, blockHit);
-                    } finally {
-                        dispatchingAction = false;
-                    }
-                    mc.player.swing(InteractionHand.MAIN_HAND);
-                    NativeMouse.mirrorUseClickWhileHeld(mc, this);
-                    Pending pending = pendingOnBase(blockHit.getBlockPos());
-                    if (pending != null) {
-                        pending.replacementSent = true;
-                    }
-                    commitAction();
-                    inputActionSeen = true;
-                }
-            }
-        }
+        placeCrystal(hitResult);
 
         if (hitResult instanceof EntityHitResult entityHit
             && (isHoldingItem(Items.END_CRYSTAL) || silentSwap.getValue())) {
@@ -306,6 +282,117 @@ public final class AutoCrystal extends Module {
                     mc.player.swing(InteractionHand.MAIN_HAND);
                     NativeMouse.mirrorAttackWhileHeld(mc, this);
 
+                    commitAttack();
+                    inputActionSeen = true;
+                }
+            }
+        }
+    }
+
+    private boolean finish() {
+        if (lastPlaced == null || mc.player == null || mc.level == null || mc.gameMode == null) {
+            return false;
+        }
+
+        synchronizeContext();
+        if (lastPlaced == null) {
+            return false;
+        }
+
+        if (isEnabled() && hasCrystalInput() && !(pauseOnKill.getValue() && isInvalidPlayerNearby())) {
+            finishStart = -1;
+            return false;
+        }
+
+        int tick = mc.player.tickCount;
+        if (finishStart < 0) {
+            finishStart = tick;
+        }
+
+        if (tick - finishStart > FINISH_TICKS) {
+            lastPlaced = null;
+            finishStart = -1;
+            return false;
+        }
+
+        crystalPendingRefresh(mc.level, id -> mc.level.getEntity(id));
+        if (mc.screen != null || !mc.isWindowActive() || mc.player.isUsingItem() || inputActionSeen
+            || lastExternalActionTick == tick || !crystalTimingReady() || crystalPendingAwaitingExplosion(tick)) {
+            return false;
+        }
+
+        for (EndCrystal crystal : mc.level.getEntitiesOfClass(EndCrystal.class, new AABB(lastPlaced.above()))) {
+            if (!crystal.blockPosition().below().equals(lastPlaced) || !isLiveAttackTarget(crystal)
+                || !crystalPendingCanAttack(crystal.getId(), crystal, tick)) {
+                continue;
+            }
+
+            if (!isActive()) {
+                crystalPendingReserve(crystal.getId(), crystal, tick);
+            }
+
+            dispatchingAction = true;
+            try {
+                mc.gameMode.attack(mc.player, crystal);
+            } finally {
+                dispatchingAction = false;
+            }
+            mc.player.swing(InteractionHand.MAIN_HAND);
+            NativeMouse.mirrorAttackWhileHeld(mc, this);
+            lastPlaced = null;
+            finishStart = -1;
+            inputActionSeen = true;
+            finishActionSeen = true;
+            return true;
+        }
+
+        return false;
+    }
+
+    private void placeCrystal(HitResult hitResult) {
+        if (hitResult instanceof BlockHitResult blockHit && blockHit.getType() == HitResult.Type.BLOCK
+            && mc.player.getEyePosition().distanceToSqr(blockHit.getLocation())
+                <= VANILLA_PLACE_REACH * VANILLA_PLACE_REACH) {
+            if (mc.level.getBlockState(blockHit.getBlockPos()).is(Blocks.BEDROCK)
+                || mc.level.getBlockState(blockHit.getBlockPos()).is(Blocks.OBSIDIAN)) {
+                BlockPos blockPos = blockHit.getBlockPos().above();
+                if (mc.level.getBlockState(blockPos).isAir()
+                    && mc.level.getBlockState(blockPos.above()).isAir() && !isCollidesEntity(blockPos)
+                    && (isHoldingItem(Items.END_CRYSTAL) || silentSwap.getValue())) {
+                    if (silentSwapRestoreSlot != -1 && !isHoldingItem(Items.END_CRYSTAL)) {
+                        restoreSilentSwap();
+                        if (silentSwapRestoreSlot != -1) {
+                            return;
+                        }
+                    }
+
+                    if (!isHoldingItem(Items.END_CRYSTAL) && silentSwap.getValue()) {
+                        if (!canClickInventory()) {
+                            return;
+                        }
+                        int crystalSlot = findItemInHotbar(Items.END_CRYSTAL);
+                        if (crystalSlot != -1) {
+                            mc.gameMode.handleInventoryMouseClick(mc.player.inventoryMenu.containerId,
+                                36 + crystalSlot, mc.player.getInventory().getSelectedSlot(), ClickType.SWAP,
+                                mc.player);
+                            silentSwapRestoreSlot = crystalSlot;
+                            silentSwapDestinationSlot = mc.player.getInventory().getSelectedSlot();
+                        }
+                    }
+
+                    dispatchingAction = true;
+                    try {
+                        mc.gameMode.useItemOn(mc.player, InteractionHand.MAIN_HAND, blockHit);
+                    } finally {
+                        dispatchingAction = false;
+                    }
+                    mc.player.swing(InteractionHand.MAIN_HAND);
+                    NativeMouse.mirrorUseClickWhileHeld(mc, this);
+                    lastPlaced = blockHit.getBlockPos().immutable();
+                    Pending pending = pendingOnBase(blockHit.getBlockPos());
+                    if (pending != null) {
+                        pending.replacementSent = true;
+                    }
                     commitAction();
                     inputActionSeen = true;
                 }
@@ -340,12 +427,24 @@ public final class AutoCrystal extends Module {
                 && instance.crystalPendingAwaitingExplosion(mc.player.tickCount))) {
             return false;
         }
+        boolean firstHit = instance.crystalPendingCanAttack(entity.getId(), entity, mc.player.tickCount);
         if (!instance.crystalPendingReserve(
                 entity.getId(), entity, mc.player.tickCount, instance.mmcMode.getValue())) {
             return false;
         }
-        instance.commitAction();
+        if (firstHit && entity.blockPosition().below().equals(instance.lastPlaced)) {
+            instance.lastPlaced = null;
+        }
+        instance.commitAttack();
         return true;
+    }
+
+    private void commitAttack() {
+        if (alternate.getValue()) {
+            crystalTimingNextActionNanos = 0;
+        } else {
+            commitAction();
+        }
     }
 
     private void commitAction() {
@@ -361,6 +460,8 @@ public final class AutoCrystal extends Module {
         inputActionSeen = false;
         lastExternalActionTick = Integer.MIN_VALUE;
         crystalPendingClear();
+        lastPlaced = null;
+        finishStart = -1;
         silentSwapRestoreSlot = silentSwapDestinationSlot = -1;
     }
 
@@ -430,8 +531,15 @@ public final class AutoCrystal extends Module {
             || eye.distanceToSqr(block.getLocation()) + 0.000001 >= eye.distanceToSqr(hit);
     }
 
+    private boolean canClickInventory() {
+        Input input = mc.player.getLastSentInput();
+        return !mc.player.isSprinting() && !mc.player.isShiftKeyDown() && !input.forward() && !input.backward()
+            && !input.left() && !input.right() && !input.jump() && !input.shift();
+    }
+
     private void restoreSilentSwap() {
-        if (silentSwapRestoreSlot < 0 || mc.player == null || mc.gameMode == null || mc.screen != null) {
+        if (silentSwapRestoreSlot < 0 || mc.player == null || mc.gameMode == null || mc.screen != null
+            || !canClickInventory()) {
             return;
         }
         mc.gameMode.handleInventoryMouseClick(mc.player.inventoryMenu.containerId, 36 + silentSwapRestoreSlot,

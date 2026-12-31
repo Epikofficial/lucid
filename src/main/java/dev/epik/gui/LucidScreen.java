@@ -67,14 +67,29 @@ public final class LucidScreen extends Screen {
             ? renderer.captureBlurredBackdrop(texture.glId(), framebufferWidth, framebufferHeight)
             : renderer.captureBlurredFrame(framebufferWidth, framebufferHeight);
 
+        gui.advance();
+        gui.pointer(
+            toLayoutX(minecraft.mouseHandler.getScaledXPos(window)),
+            toLayoutY(minecraft.mouseHandler.getScaledYPos(window))
+        );
+        float scale = gui.scale();
+        renderer.setBackdropScale(scale);
+        int layer = gui.transitioning()
+            ? renderer.renderLayer(framebufferWidth, framebufferHeight, ratio,
+                () -> gui.render(renderer, layoutWidth, layoutHeight, backdrop))
+            : 0;
+
         renderer.beginFrame(layoutWidth, layoutHeight, ratio);
 
         try {
-            gui.pointer(
-                toLayoutX(minecraft.mouseHandler.getScaledXPos(window)),
-                toLayoutY(minecraft.mouseHandler.getScaledYPos(window))
-            );
-            gui.render(renderer, layoutWidth, layoutHeight, backdrop);
+            if (layer == 0) {
+                gui.render(renderer, layoutWidth, layoutHeight, backdrop);
+            } else {
+                float x = layoutWidth * (1 - scale) / 2;
+                float y = layoutHeight * (1 - scale) / 2;
+                renderer.imagePatternRounded(layer, x, y, layoutWidth * scale, layoutHeight * scale,
+                    x, y, layoutWidth * scale, layoutHeight * scale, 0, gui.opacity());
+            }
         } finally {
             renderer.endFrame();
         }
@@ -100,11 +115,13 @@ public final class LucidScreen extends Screen {
     }
 
     private double toLayoutX(double scaledX) {
-        return scaledX * layoutWidth / minecraft.getWindow().getGuiScaledWidth();
+        double x = scaledX * layoutWidth / minecraft.getWindow().getGuiScaledWidth();
+        return layoutWidth / 2 + (x - layoutWidth / 2) / gui.scale();
     }
 
     private double toLayoutY(double scaledY) {
-        return scaledY * layoutHeight / minecraft.getWindow().getGuiScaledHeight();
+        double y = scaledY * layoutHeight / minecraft.getWindow().getGuiScaledHeight();
+        return layoutHeight / 2 + (y - layoutHeight / 2) / gui.scale();
     }
 
     @Override

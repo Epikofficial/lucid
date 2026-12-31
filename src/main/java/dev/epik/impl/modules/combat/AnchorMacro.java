@@ -6,6 +6,8 @@ import dev.epik.util.input.NativeMouse;
 import dev.epik.setting.BooleanSetting;
 import dev.epik.setting.DragSetting;
 import dev.epik.setting.NumberSetting;
+import dev.epik.setting.Setting;
+import java.util.concurrent.ThreadLocalRandom;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -34,6 +36,9 @@ public final class AnchorMacro extends Module {
     private final DragSetting delay = addSetting(new DragSetting("Delay", 0, 20, 0, 100));
     private final NumberSetting switchSlot = addSetting(new NumberSetting("Switch Slot", 1, 1, 9, 1));
     private final BooleanSetting onlyOwn = addSetting(new BooleanSetting("Only Own Anchors", true));
+    private final BooleanSetting extraChance = addSetting(new BooleanSetting("Extra Chance", false));
+    private final NumberSetting extraGlowstoneChance = addSetting(
+        new NumberSetting("Extra Glowstone Chance", 5, 0, 100, 1));
     private BlockPos anchor;
     private LocalPlayer player;
     private ClientLevel world;
@@ -47,6 +52,7 @@ public final class AnchorMacro extends Module {
     private volatile boolean inputActionSeen;
     private boolean suppressHeldUse;
     private boolean readyToAct;
+    private boolean extraGlowstone;
 
     public AnchorMacro() {
         super("anchor_macro", "Anchor Macro", "Charges and detonates respawn anchors", Category.COMBAT);
@@ -59,6 +65,11 @@ public final class AnchorMacro extends Module {
 
             return InteractionResult.PASS;
         });
+    }
+
+    @Override
+    public boolean shouldShowSetting(Setting<?> setting) {
+        return setting != extraGlowstoneChance || extraChance.getValue();
     }
 
     public static void onFrame() {
@@ -236,6 +247,8 @@ public final class AnchorMacro extends Module {
 
             phase = 3;
             attempts = 0;
+            extraGlowstone = extraChance.getValue()
+                && ThreadLocalRandom.current().nextDouble(100) < extraGlowstoneChance.getValue();
             schedule();
             return;
         }
@@ -243,6 +256,17 @@ public final class AnchorMacro extends Module {
         if (charges == 0) {
             retry();
             return;
+        }
+
+        if (extraGlowstone) {
+            extraGlowstone = false;
+            int glowstone = findGlowstone(client);
+            if (glowstone >= 0 && charges < 4) {
+                client.player.getInventory().setSelectedSlot(glowstone);
+                interact(client, hit);
+                schedule();
+                return;
+            }
         }
 
         int slot = (int) switchSlot.getValue().doubleValue() - 1;
@@ -311,6 +335,7 @@ public final class AnchorMacro extends Module {
         pendingStartTick = 0;
         nextAction = 0;
         readyToAct = false;
+        extraGlowstone = false;
     }
 
     @Override

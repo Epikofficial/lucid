@@ -27,15 +27,27 @@ public final class ClickGui {
     private static final float SEARCH_HEIGHT = 28;
     private static final float MODULE_LIST_TOP = 72;
     private static final float MODULE_LIST_BOTTOM_MARGIN = 14;
+    private static final float OPEN_TIME = 0.42f;
+    private static final float CLOSE_TIME = 0.18f;
+    private static final float ENTER_TIME = 0.32f;
+    private static final float SETTLE_TIME = 0.8f;
+    private static final float START_SCALE = 0.6f;
+    private static final float END_SCALE = 0.7f;
     private final java.util.Map<String, Integer> icons = new java.util.HashMap<>();
     private final java.util.Map<Object, Motion> motions = new java.util.IdentityHashMap<>();
     private final java.util.Set<Module> expanded = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
     private final ColorPicker colorPicker = new ColorPicker();
     private Module binding;
     private Setting<?> openDropdown;
-    private long previous = System.nanoTime();
+    private long previous;
+    private float elapsed;
     private float blend;
-    private float visibility;
+    private float openTime;
+    private float closeTime;
+    private float scale = START_SCALE;
+    private float opacity;
+    private float closeScale;
+    private float closeOpacity;
     private float reveal;
     private float targetScroll;
     private double mouseX;
@@ -77,11 +89,57 @@ public final class ClickGui {
     }
 
     public void close() {
+        if (closing) {
+            return;
+        }
+
         closing = true;
+        closeScale = scale;
+        closeOpacity = opacity;
     }
 
     public boolean finished() {
-        return closing && visibility <= 0;
+        return closing && closeTime >= CLOSE_TIME;
+    }
+
+    public void advance() {
+        long now = System.nanoTime();
+        elapsed = previous == 0 ? 0 : Math.min(0.1f, (now - previous) * 1e-9f);
+        previous = now;
+        float step = Math.min(elapsed, 1 / 30f);
+        openTime = Math.min(SETTLE_TIME, openTime + step);
+        if (closing) {
+            closeTime += step;
+            float progress = Math.min(1, closeTime / CLOSE_TIME);
+            scale = closeScale * (1 - (1 - END_SCALE) * progress * progress);
+            opacity = closeOpacity * (1 - progress * progress);
+            return;
+        }
+
+        float remaining = Math.min(1, openTime / OPEN_TIME) - 1;
+        float spring = 1 + 2.3f * remaining * remaining * remaining + 1.3f * remaining * remaining;
+        scale = START_SCALE + (1 - START_SCALE) * spring;
+        opacity = easeOut(openTime / (OPEN_TIME * 0.55f));
+    }
+
+    public boolean transitioning() {
+        return closing || openTime < OPEN_TIME;
+    }
+
+    public float scale() {
+        return scale;
+    }
+
+    public float opacity() {
+        return opacity;
+    }
+
+    private float entrance(int index) {
+        return easeOut((openTime - 0.07f - Math.min(index, 8) * 0.03f) / ENTER_TIME);
+    }
+
+    private static float easeOut(float value) {
+        return 1 - (float) Math.pow(1 - Math.clamp(value, 0, 1), 3);
     }
 
     private boolean searching;
@@ -155,9 +213,6 @@ public final class ClickGui {
     }
 
     public void render(NvgRenderer renderer, float screenWidth, float screenHeight, int backdrop) {
-        long now = System.nanoTime();
-        float elapsed = Math.min(0.1f, (now - previous) * 1e-9f);
-        previous = now;
         colorPicker.update(elapsed);
         float pickerSpace = (ColorPicker.WIDTH + 10) * colorPicker.progress();
         width = Math.min(896, screenWidth - 72 - pickerSpace);
@@ -168,13 +223,10 @@ public final class ClickGui {
         }
 
         blend = 1 - (float) Math.exp(-18 * elapsed);
-        visibility = Math.clamp(visibility + elapsed * (closing ? -8 : 5), 0, 1);
         reveal = approach(reveal, 1);
-        float opacity = 1 - (float) Math.pow(1 - visibility, 3);
-        renderer.globalAlpha(opacity);
 
         left = (screenWidth - width - pickerSpace) / 2;
-        top = (screenHeight - height) / 2 + 16 * (1 - opacity);
+        top = (screenHeight - height) / 2;
         sidebar = Math.min(210, width * 0.26f);
 
         shadow(renderer);
@@ -187,7 +239,7 @@ public final class ClickGui {
         float searchTop = top + SEARCH_TOP;
         float headerCenterY = searchTop + SEARCH_HEIGHT / 2;
         renderer.save();
-        renderer.globalAlpha(opacity * reveal);
+        renderer.globalAlpha(reveal);
         renderer.tintedImage(icons.get(symbol(selected)), titleX, headerCenterY - 9, 18, 18, ACCENT, 1);
         renderer.textVisualMiddle("gui", 18, titleX + 26 + 6 * (1 - reveal), headerCenterY,
             0xFFF5F5FA, selected.getDisplayName(), "Combat");
@@ -211,20 +263,24 @@ public final class ClickGui {
             Category category = CATEGORIES[index];
             float y = categoryY(index);
             Motion motion = animate(category, over(left + 12, y, sidebar - 24, 36), category == selected);
+            float enter = entrance(index);
             float shift = 2 * motion.hover + 2 * motion.active;
             renderer.save();
-            renderer.globalAlpha(opacity * Math.max(motion.active, motion.hover * 0.6f));
+            renderer.translate(-22 * (1 - enter), 0);
+            renderer.save();
+            renderer.globalAlpha(enter * Math.max(motion.active, motion.hover * 0.6f));
             renderer.roundedRect(left + 12, y, sidebar - 24, 36, 10, 0xFF222226);
             renderer.roundedBorder(left + 12, y, sidebar - 24, 36, 10, 1, 0xFF303035);
             renderer.restore();
+            renderer.globalAlpha(enter);
             icon(renderer, symbol(category), left + 23 + shift, y + 18, ACCENT);
             label(renderer, category.getDisplayName(), left + 46 + shift, y + 18, sidebar - 64, true);
+            renderer.restore();
         }
 
-        renderer.globalAlpha(opacity * reveal);
+        renderer.globalAlpha(reveal);
         renderCards(renderer);
         renderer.restore();
-        renderer.globalAlpha(opacity);
         colorPicker.render(renderer, "gui", left + width, top + 32, backdrop, screenWidth, screenHeight);
     }
 
@@ -349,9 +405,17 @@ public final class ClickGui {
         float viewportTop = top + MODULE_LIST_TOP;
         float viewportBottom = viewportTop + viewport;
         r.scissor(start - 1, viewportTop, area + 2, viewport);
+        int card = 0;
+        float lift = 0;
         for (int i = 0; i < rows.size(); i++) {
             Row row = rows.get(i);
-            float y = viewportTop + row.y - scroll;
+            if (row.setting == null) {
+                float enter = entrance(card++ + 1);
+                lift = 26 * (1 - enter);
+                r.globalAlpha(reveal * enter);
+            }
+
+            float y = viewportTop + row.y - scroll + lift;
             if (row.setting == null) {
                 float h = row.visibleBottom - row.y;
                 Motion motion = animate(row.module,
@@ -373,7 +437,7 @@ public final class ClickGui {
                 bindBadge(r, row.module, row.x + cardWidth - 93, y + HEADER_HEIGHT / 2);
                 toggle(r, row.x + cardWidth - 39, y + HEADER_HEIGHT / 2, motion);
             } else {
-                float cardBottom = viewportTop + row.visibleBottom - scroll;
+                float cardBottom = viewportTop + row.visibleBottom - scroll + lift;
                 float clipTop = Math.max(y, viewportTop);
                 float clipBottom = Math.min(Math.min(y + row.height(), cardBottom), viewportBottom);
                 if (clipBottom > clipTop) {
@@ -385,6 +449,7 @@ public final class ClickGui {
             }
         }
 
+        r.globalAlpha(reveal);
         r.resetScissor();
         if (limit > 0) {
             float thumb = viewport * viewport / content;
@@ -615,6 +680,10 @@ public final class ClickGui {
     }
 
     public boolean click(double x, double y, int button) {
+        if (closing) {
+            return true;
+        }
+
         if (colorPicker.click(x, y, button)) {
             return true;
         }
@@ -832,6 +901,10 @@ public final class ClickGui {
     }
 
     public boolean key(int code) {
+        if (closing) {
+            return true;
+        }
+
         if (colorPicker.key(code)) {
             return true;
         }

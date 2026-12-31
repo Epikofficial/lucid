@@ -24,6 +24,7 @@ public abstract class ModuleKeybindMixin {
         if (action == GLFW.GLFW_RELEASE) {
             LucidClient.MODULE_MANAGER.onKeyRelease(event.key());
         } else if (action == GLFW.GLFW_PRESS && client.screen == null && client.isWindowActive()) {
+            LucidClient.onKeyPress(event.key());
             LucidClient.MODULE_MANAGER.onKeyPress(event.key());
         }
     }

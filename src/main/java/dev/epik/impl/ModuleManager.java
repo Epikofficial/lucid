@@ -12,6 +12,8 @@ import dev.epik.impl.modules.mace.AutoMace;
 import dev.epik.impl.modules.misc.MouseSimulation;
 import dev.epik.impl.modules.player.FastExp;
 import dev.epik.impl.modules.player.Sprint;
+import dev.epik.impl.modules.render.CustomSky;
+import dev.epik.impl.modules.render.HandShaders;
 import dev.epik.util.input.NativeMouse;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -45,6 +47,8 @@ public final class ModuleManager {
         register(new AutoCart());
         register(new MouseSimulation());
         register(new Watermark());
+        register(new CustomSky());
+        register(new HandShaders());
         initialized = true;
     }
 

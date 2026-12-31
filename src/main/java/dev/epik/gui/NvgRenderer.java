@@ -34,6 +34,12 @@ public final class NvgRenderer implements AutoCloseable {
     private int vertexArray;
     private float pixelRatio;
     private boolean closed;
+    private float backdropScale = 1;
+    private int layer;
+    private int layerFramebuffer;
+    private int layerStencil;
+    private int layerWidth;
+    private int layerHeight;
 
     public NvgRenderer() {
         try (NanoGlState ignored = new NanoGlState()) {
@@ -310,7 +316,9 @@ public final class NvgRenderer implements AutoCloseable {
     public void glassPanel(int backdrop, float screenWidth, float screenHeight,
                            float x, float y, float width, float height, float radius) {
         if (backdrop != 0) {
-            imagePatternRounded(backdrop, 0, 0, screenWidth, screenHeight, x, y, width, height, radius, 1);
+            float offset = (1 - 1 / backdropScale) / 2;
+            imagePatternRounded(backdrop, screenWidth * offset, screenHeight * offset,
+                screenWidth / backdropScale, screenHeight / backdropScale, x, y, width, height, radius, 1);
         }
 
         gradientRect(x, y, width, height, radius, 0xDE111111, 0xE3080808);
@@ -544,6 +552,83 @@ public final class NvgRenderer implements AutoCloseable {
         }
     }
 
+    public void setBackdropScale(float scale) {
+        backdropScale = scale;
+    }
+
+    public int renderLayer(int width, int height, float ratio, Runnable draw) {
+        requireOpen();
+        if (state != null) {
+            throw new IllegalStateException("Cannot render a layer during a frame");
+        }
+        ensureLayer(width, height);
+        beginFrame(width / ratio, height / ratio, ratio, layerFramebuffer);
+        try {
+            GL33C.glClearColor(0, 0, 0, 0);
+            GL33C.glStencilMask(-1);
+            GL33C.glClear(GL33C.GL_COLOR_BUFFER_BIT | GL33C.GL_STENCIL_BUFFER_BIT);
+            draw.run();
+        } finally {
+            endFrame();
+        }
+        return layer;
+    }
+
+    private void ensureLayer(int width, int height) {
+        if (layer != 0 && layerWidth == width && layerHeight == height) {
+            return;
+        }
+        releaseLayer();
+        try (NanoGlState ignored = new NanoGlState()) {
+            prepareTextureUpload();
+            int texture = GL33C.glGenTextures();
+            GL33C.glBindTexture(GL33C.GL_TEXTURE_2D, texture);
+            GL33C.glTexParameteri(GL33C.GL_TEXTURE_2D, GL33C.GL_TEXTURE_MIN_FILTER, GL33C.GL_LINEAR);
+            GL33C.glTexParameteri(GL33C.GL_TEXTURE_2D, GL33C.GL_TEXTURE_MAG_FILTER, GL33C.GL_LINEAR);
+            GL33C.glTexParameteri(GL33C.GL_TEXTURE_2D, GL33C.GL_TEXTURE_WRAP_S, GL33C.GL_CLAMP_TO_EDGE);
+            GL33C.glTexParameteri(GL33C.GL_TEXTURE_2D, GL33C.GL_TEXTURE_WRAP_T, GL33C.GL_CLAMP_TO_EDGE);
+            GL33C.glTexImage2D(GL33C.GL_TEXTURE_2D, 0, GL33C.GL_RGBA8, width, height, 0, GL33C.GL_RGBA,
+                GL33C.GL_UNSIGNED_BYTE, (ByteBuffer) null);
+            layer = NanoVGGL3.nvglCreateImageFromHandle(context, texture, width, height,
+                NanoVG.NVG_IMAGE_FLIPY | NanoVG.NVG_IMAGE_PREMULTIPLIED);
+            if (layer <= 0) {
+                layer = 0;
+                GL33C.glDeleteTextures(texture);
+                throw new IllegalStateException("Unable to create layer image");
+            }
+            images.add(layer);
+            layerFramebuffer = GL33C.glGenFramebuffers();
+            layerStencil = GL33C.glGenRenderbuffers();
+            GL33C.glBindFramebuffer(GL33C.GL_FRAMEBUFFER, layerFramebuffer);
+            GL33C.glFramebufferTexture2D(
+                GL33C.GL_FRAMEBUFFER, GL33C.GL_COLOR_ATTACHMENT0, GL33C.GL_TEXTURE_2D, texture, 0);
+            GL33C.glBindRenderbuffer(GL33C.GL_RENDERBUFFER, layerStencil);
+            GL33C.glRenderbufferStorage(GL33C.GL_RENDERBUFFER, GL33C.GL_STENCIL_INDEX8, width, height);
+            GL33C.glFramebufferRenderbuffer(
+                GL33C.GL_FRAMEBUFFER, GL33C.GL_STENCIL_ATTACHMENT, GL33C.GL_RENDERBUFFER, layerStencil);
+            if (GL33C.glCheckFramebufferStatus(GL33C.GL_FRAMEBUFFER) != GL33C.GL_FRAMEBUFFER_COMPLETE) {
+                throw new IllegalStateException("Layer framebuffer incomplete");
+            }
+            layerWidth = width;
+            layerHeight = height;
+        }
+    }
+
+    private void releaseLayer() {
+        if (layer != 0) {
+            deleteImage(layer);
+            layer = 0;
+        }
+        if (layerFramebuffer != 0) {
+            GL33C.glDeleteFramebuffers(layerFramebuffer);
+            layerFramebuffer = 0;
+        }
+        if (layerStencil != 0) {
+            GL33C.glDeleteRenderbuffers(layerStencil);
+            layerStencil = 0;
+        }
+    }
+
     public int captureBlurredBackdrop(int sourceTexture, int width, int height, int regionWidth, int regionHeight) {
         requireOpen();
         if (state != null || sourceTexture <= 0 || width <= 0 || height <= 0) {
@@ -707,6 +792,7 @@ public final class NvgRenderer implements AutoCloseable {
         if (state != null) {
             endFrame();
         }
+        releaseLayer();
         try (NanoGlState ignored = new NanoGlState()) {
             NanoVGGL3.nvgDelete(context);
             if (vertexArray != 0) {

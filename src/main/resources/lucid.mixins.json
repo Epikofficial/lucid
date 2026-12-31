@@ -22,7 +22,11 @@
 		"NativeMouseMixin",
 		"MousePressNotificationMixin",
 		"MousePressInvoker",
-		"MouseOverlayMixin"
+		"MouseOverlayMixin",
+		"SkyMixin",
+		"FogColorMixin",
+		"HandShaderMixin",
+		"HandWorldMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

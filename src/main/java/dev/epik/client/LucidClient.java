@@ -10,22 +10,24 @@ import dev.epik.util.input.NativeMouse;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
-import net.minecraft.client.KeyMapping;
-import net.minecraft.resources.Identifier;
 import org.lwjgl.glfw.GLFW;
 
 public final class LucidClient implements ClientModInitializer {
     public static final ModuleManager MODULE_MANAGER = new ModuleManager();
+    private static final int GUI_KEY = GLFW.GLFW_KEY_RIGHT_SHIFT;
+
+    private static boolean guiRequested;
+
+    public static void onKeyPress(int key) {
+        if (key == GUI_KEY) {
+            guiRequested = true;
+        }
+    }
 
     @Override
     public void onInitializeClient() {
         MODULE_MANAGER.init();
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> NativeMouse.shutdown());
-        KeyMapping.Category category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("lucid", "general"));
-        KeyMapping openGui = KeyBindingHelper.registerKeyBinding(
-            new KeyMapping("key.lucid.open_gui", GLFW.GLFW_KEY_RIGHT_SHIFT, category)
-        );
         ClientTickEvents.START_CLIENT_TICK.register(client -> {
             SafeAnchor.tick(client);
             RotationManager.tick(client);
@@ -43,7 +45,8 @@ public final class LucidClient implements ClientModInitializer {
                 autoTotem.tick(client);
             }
 
-            while (openGui.consumeClick()) {
+            if (guiRequested) {
+                guiRequested = false;
                 if (client.screen == null) {
                     client.setScreen(new LucidScreen(MODULE_MANAGER));
                 }
